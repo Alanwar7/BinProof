@@ -37,8 +37,30 @@ _NEGATION = re.compile(r"\b(?:not|never|no|without|neither|nor|cannot)\b|n't\b",
 _BACKTICK = re.compile(r"`([A-Za-z_][\w@.$:]*)(?:\(\))?`")
 _PAREN = re.compile(r"\b([A-Za-z_][\w@.$:]*)\(\)")
 _WORD = re.compile(r"[A-Za-z_][\w@.$:]*")
-_BIT_WIDTH = re.compile(r"\b\d+[- ]?bits?\b", re.I)
+_BIT_WIDTH = re.compile(r"\b(?:8|16|32|64|128|256|512|1024)[- ]?bits?\b", re.I)   # sizes, not constants
 _LITERAL = re.compile(r'"([^"\n]{3,80})"')
+# What each finding means for the claim status (see validation/status.py).
+EFFECTS = {
+    "claimed_callee_not_called": "contradicts", "claimed_caller_not_found": "contradicts",
+    "claimed_absence_but_called": "contradicts",
+    "evidence_does_not_cover_claim_specifics": "none_supported", "evidence_is_boilerplate": "none_supported",
+    "value_not_in_data": "some_unsupported", "quoted_text_not_in_function": "some_unsupported",
+    "function_mentioned_without_relationship": "some_unsupported",
+    "claimed_callee_unverifiable": "unverifiable", "claimed_caller_unverifiable": "unverifiable",
+    "duplicate_evidence": "info", "some_evidence_is_boilerplate": "info", "constant_not_cited": "info",
+    "address_not_cited": "info",
+}
+
+# Plain English nouns that can follow "calls/invokes": "function pointer(s)", "each entry"... never a function name.
+_NOT_A_FUNCTION = {"pointer", "pointers", "function", "functions", "routine", "routines", "method", "methods",
+                   "callback", "callbacks", "handler", "handlers", "entry", "entries", "address", "addresses",
+                   "target", "targets", "table", "array", "code", "each", "every", "it", "them", "that", "this",
+                   "which", "other", "another", "one", "any", "all", "some", "its", "their", "either", "both"}
+# A claim ABOUT the prologue/epilogue or register/stack housekeeping is rightly supported by such instructions.
+_HOUSEKEEPING = re.compile(
+    r"\b(?:prologue|epilogue|saves?|saved|restores?|restored|preserves?|callee[- ]saved|stack\s+(?:frame|pointer|"
+    r"alignment|space|cleanup)|frame\s+pointer|allocates?|deallocates?|aligns?|alignment|unwinds?|tears?\s+down|"
+    r"sets?\s+up)\b", re.I)
 
 
 def _clean(name: str) -> str:
@@ -60,13 +82,31 @@ class SupportChecker:
         for v in extract_numbers(pool):
             pool_keys |= number_keys(v)
 
-        findings = self._duplicates(claim) + self._boilerplate(verified)
+        findings = self._duplicates(claim) + self._boilerplate(claim, verified)
         const_findings, numbers = self._constants(claim, pool_keys)
         rel_findings, names = self._relationships(claim, pool)
         findings += const_findings + rel_findings + self._literals(claim, pool)
         if verified:
-            findings += self._relevance(numbers, names, pool, pool_keys)
+            findings += self._relevance(numbers, names | self._code_identifiers(claim), pool, pool_keys)
+        for f in findings:
+            if f.code == "claimed_callee_unknown":     # a contradiction, or only unverifiable when call data is incomplete
+                f.effect = "contradicts" if f.severity is Sev.CONTRADICTION else "unverifiable"
+            else:
+                f.effect = EFFECTS.get(f.code, "info")
         return findings
+
+    def _code_identifiers(self, claim: ClaimRef) -> Set[str]:
+        """Identifiers from the function itself (param_1, lVar1, ...) that the claim talks about.
+
+        If the claim's subject is such an identifier and the evidence cites it, the claim is anchored."""
+        code = self.f.code_text or ""
+        params = {p.name for p in self.f.detail.parameters}
+        found = set()
+        for tok in _WORD.findall(claim.statement):
+            tok = _clean(tok)
+            if identifier_like(tok) and (tok in params or (code and re.search(r"\b%s\b" % re.escape(tok), code))):
+                found.add(tok)
+        return found
 
     # ---- what counts as grounding --------------------------------------------------
 
@@ -94,7 +134,9 @@ class SupportChecker:
         return [SupportFinding(code="duplicate_evidence", severity=Sev.INFO,
                                message="%d evidence item(s) repeat another one and were counted once" % dups)]
 
-    def _boilerplate(self, verified: Sequence[EvidenceCheck]) -> List[SupportFinding]:
+    def _boilerplate(self, claim: ClaimRef, verified: Sequence[EvidenceCheck]) -> List[SupportFinding]:
+        if _HOUSEKEEPING.search(claim.statement):   # the claim is about prologue/epilogue/stack: boilerplate fits
+            return []
         flags = [c.kind is EvidenceKind.INSTRUCTION and is_boilerplate_instruction(c.actual or c.quote)
                  for c in verified]
         if flags and all(flags):
@@ -184,7 +226,7 @@ class SupportChecker:
             if n == own:
                 continue
             negated = _negated(stmt, m.start())
-            marked = "`" in stmt[m.start():m.end()] or stmt[m.end():m.end() + 1] == "("
+            marked = "`" in stmt[m.start():m.end()] or stmt[m.end():m.end() + 2] == "()"
             if n in known:
                 explicit.add(n)
                 if negated:
@@ -207,7 +249,8 @@ class SupportChecker:
                         code="claimed_callee_not_called", severity=Sev.CONTRADICTION,
                         message="the claim says this function calls %s, but %s is not among its extracted callees"
                                 % (n, n)))
-            elif not negated and (marked or identifier_like(n)):
+            elif (not negated and n.lower() not in _NOT_A_FUNCTION and stmt[m.end():m.end() + 3] != "(s)"
+                  and (marked or identifier_like(n))):
                 out.append(SupportFinding(
                     code="claimed_callee_unknown",
                     severity=Sev.WEAK if callee_gap else Sev.CONTRADICTION,

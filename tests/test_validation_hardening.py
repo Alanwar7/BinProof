@@ -115,16 +115,19 @@ def test_layer1_results_do_not_depend_on_claim_wording(cs):
 
 
 @pytest.mark.parametrize("case", MATRIX, ids=[c.id for c in MATRIX])
-def test_final_status_is_exactly_the_worst_of_the_layers(cs, case):
+def test_status_follows_the_decision_table(cs, case):
+    """Invariants of policy v2 that must hold for every damaged claim (see validation/status.py)."""
     result = claim_of(RecordValidator(cs).validate(build_record(case)), case.claim)
-    support = C.VERIFIED
-    for f in result.findings:
-        if f.severity.value == "contradiction":
-            support = worst(support, C.CONTRADICTED)
-        elif f.severity.value == "weak":
-            support = worst(support, C.PARTIALLY_VERIFIED)
-    expected = worst(result.evidence_status, support, semantic_floor(result.semantic))
-    assert result.status is expected
+    effects = {f.effect for f in result.findings}
+    false = [e for e in result.evidence if e.status in (S.NOT_FOUND, S.MISMATCH)]
+    if "contradicts" in effects:
+        assert result.status is C.CONTRADICTED and result.basis == "contradicted_by_data"
+    elif false:
+        assert result.status is C.INVALID_EVIDENCE and result.invalid_evidence_count >= 1
+    else:                                            # nothing false, nothing refuted: never INVALID or CONTRADICTED
+        assert severity(result.status) <= severity(C.UNVERIFIED) and result.invalid_evidence_count == 0
+    assert severity(result.status) >= severity(result.evidence_status)     # claim checks can only make it worse
+    assert result.basis
 
 
 class Verdict:
@@ -409,7 +412,7 @@ def test_duplicate_evidence_counts_once_in_layer1(cs):
         lambda d: node(d, "behavior[0]").update(evidence=[node(d, "behavior[0]")["evidence"][1],
                                                            {**node(d, "behavior[0]")["evidence"][1], "quote": "XOR EAX,EAX"}]))),
                    "behavior[0]")
-    assert bad.status is C.PARTIALLY_VERIFIED and "1 of 2 evidence items are invalid" in bad.reasons[0]
+    assert bad.status is C.INVALID_EVIDENCE and "1 of 2 evidence items are provably false" in bad.reasons[0]
 
 
 # =========================== golden: real export ====================================================================

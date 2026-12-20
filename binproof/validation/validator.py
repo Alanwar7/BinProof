@@ -19,6 +19,7 @@ from .models import (
 )
 from .semantic import SemanticVerifier, semantic_floor
 from .text import compact
+from .status import FALSE_EVIDENCE, NONE_SUPPORTED, CONTRADICTS, classify, effect_of
 from .support import SupportChecker
 
 LIMITATIONS = [
@@ -74,20 +75,26 @@ def aggregate_evidence(checks: Sequence[EvidenceCheck]) -> Tuple[C, List[str], L
 
 class RecordValidator:
     def __init__(self, analysis: Analysis, *, semantic_verifier: Optional[SemanticVerifier] = None,
-                 clock: Callable[[], str] = _utc_now):
+                 clock: Callable[[], str] = _utc_now, context_limits=None, status_policy: str = "v2"):
+        """`context_limits`: the ContextLimits the analysis was run with (default limits if None). They are
+        needed to rebuild exactly what the model was shown."""
         self._analysis = analysis
         self._semantic = semantic_verifier
         self._clock = clock
+        self._limits = context_limits
+        if status_policy not in ("v1", "v2"):
+            raise ValueError("status_policy must be 'v1' or 'v2'")
+        self._policy = status_policy
 
     def validate(self, record: FunctionAnalysisRecord) -> ValidationReport:
         """Raises FunctionNotFoundError if the export lacks the function, ValidationInputError if its data
         cannot be loaded. Everything else is reported inside the returned report."""
         facts = FunctionFacts.load(self._analysis, record.function.address)
-        integrity = self._integrity(record, facts)
-        checker, support = EvidenceChecker(facts), SupportChecker(facts)
+        integrity, shown = self._integrity(record, facts)
+        checker, support = EvidenceChecker(facts, shown), SupportChecker(facts)
         results = [self._claim(c, checker, support, facts) for c in extract_claims(record.analysis)]
         return ValidationReport(
-            validated_at=self._clock(), function=record.function,
+            validated_at=self._clock(), policy_version=self._policy[1:], function=record.function,
             analysis_info=AnalysisInfo(provider=record.provenance.provider, model=record.provenance.model,
                                        created_at=record.provenance.created_at,
                                        prompt_version=record.provenance.prompt_version),
@@ -99,6 +106,32 @@ class RecordValidator:
 
     def _claim(self, claim: ClaimRef, checker: EvidenceChecker, support: SupportChecker,
                facts: FunctionFacts) -> ClaimResult:
+        if self._policy == "v2":
+            return self._claim_v2(claim, checker, support, facts)
+        return self._claim_v1(claim, checker, support, facts)
+
+    def _claim_v2(self, claim, checker, support, facts) -> ClaimResult:
+        checks = [checker.check(ev) for ev in claim.evidence]
+        findings = support.check(claim, checks)
+        semantic = self._run_semantic(claim, checks, facts)
+        decision = classify(checks, findings, semantic)
+        layer1 = classify(checks)                      # evidence alone, before any claim-level check
+        valid_support: Optional[bool] = None
+        if decision.invalid_count:                     # do the valid items alone still carry the claim?
+            kept = [c for c in decision.unique if c.status not in FALSE_EVIDENCE]
+            rest = support.check(claim, kept)
+            valid_support = bool(any(c.status.value == "confirmed" for c in kept)
+                                 and not any(effect_of(f) in (NONE_SUPPORTED, CONTRADICTS) for f in rest))
+        return ClaimResult(
+            id=claim.id, section=claim.section, statement=claim.statement, claimed_confidence=claim.confidence,
+            original_claim=claim.original, evidence=checks, evidence_status=layer1.status, findings=findings,
+            semantic=semantic, status=decision.status, reasons=decision.reasons,
+            missing_information=list(dict.fromkeys(decision.missing)), basis=decision.basis,
+            invalid_evidence_count=decision.invalid_count, valid_support=valid_support,
+            overconfident=(claim.confidence == Confidence.HIGH and severity(decision.status) >= severity(C.UNVERIFIED)))
+
+    def _claim_v1(self, claim: ClaimRef, checker: EvidenceChecker, support: SupportChecker,
+                  facts: FunctionFacts) -> ClaimResult:
         checks = [checker.check(ev) for ev in claim.evidence]
         evidence_status, reasons, missing = aggregate_evidence(checks)
         findings = support.check(claim, checks)
@@ -132,7 +165,8 @@ class RecordValidator:
 
     # ---- integrity ---------------------------------------------------------------------------------
 
-    def _integrity(self, record: FunctionAnalysisRecord, facts: FunctionFacts) -> Integrity:
+    def _integrity(self, record: FunctionAnalysisRecord, facts: FunctionFacts):
+        """-> (Integrity, the context the model was shown if it could be reproduced exactly, else None)."""
         notes: List[str] = []
         matches: Optional[bool] = None
         try:
@@ -151,17 +185,20 @@ class RecordValidator:
             notes.append("function name differs: the result says %r, the export says %r"
                          % (record.function.name, facts.summary.name))
         reproduced: Optional[bool] = None
+        shown = None
         try:
             from ..ai.context import ContextLimits, build_function_context
-            reproduced = (build_function_context(self._analysis, facts.address, ContextLimits()).sha256()
-                          == record.provenance.context_sha256)
+            ctx = build_function_context(self._analysis, facts.address, self._limits or ContextLimits())
+            reproduced = ctx.sha256() == record.provenance.context_sha256
+            shown = ctx if reproduced else None
         except Exception:
             reproduced = None
-        if reproduced is False:
+        if reproduced is not True:
             notes.append("the exact input the model saw cannot be reproduced (the export changed, or non-default "
-                         "context limits were used); evidence is checked against the current export")
+                         "context limits were used; pass the same --max-instructions as `analyze`); evidence is "
+                         "checked against the current export, and was NOT checked against what the model was shown")
         return Integrity(ok=matches is not False, binary_matches=matches, context_reproduced=reproduced,
-                         notes=notes)
+                         notes=notes), shown
 
     # ---- summary ---------------------------------------------------------------------------------------
 

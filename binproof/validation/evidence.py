@@ -18,8 +18,9 @@ import json
 import re
 from typing import List, Optional, Tuple
 
-from ..ai.models import Evidence
-from ..errors import BinProofError, LookupFailedError
+from ..addresses import normalize_address
+from ..ai.models import Evidence, EvidenceKind
+from ..errors import BinProofError, InvalidAddressError, LookupFailedError
 from .facts import FunctionFacts
 from .models import EvidenceCheck, EvidenceStatus as S
 from .text import (
@@ -32,6 +33,10 @@ _MIN_STRING_FRAGMENT = 4   # characters: string fragments
 _MIN_CODE_FRAGMENT = 6     # compacted characters: decompiled fragments
 _GENERIC_CODE = re.compile(r"^(?:[a-z_]\w*|0x[0-9a-f]+|\d+)$")   # a bare identifier or number
 _NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "else", "do"}
+_REL_LINE = re.compile(r"^\s*(?:(callee|caller|calls|called\s+by)\s*[:\-]?\s*)?[`'\"]?([A-Za-z_][\w@.$:]*)[`'\"]?"
+                       r"\s*@\s*(0[xX][0-9a-fA-F]+)\s*(.*)$", re.I | re.S)
+_CALL_SITES = re.compile(r"call\s+sites?\s*:\s*([^|]*)", re.I)
+_HEX_ADDR = re.compile(r"0[xX][0-9a-fA-F]+")
 _C_WORDS = {"char", "int", "void", "const", "unsigned", "signed", "long", "short", "struct", "undefined",
             "undefined1", "undefined2", "undefined4", "undefined8", "uint", "ulong", "byte", "bool",
             "size_t", "param", "parameter", "pointer", "ptr", "to", "the", "a", "of", "first", "second"}
@@ -42,17 +47,63 @@ def _clip(text: Optional[str], n: int = 120) -> Optional[str]:
 
 
 class EvidenceChecker:
-    def __init__(self, facts: FunctionFacts):
+    def __init__(self, facts: FunctionFacts, shown=None):
+        """`shown` is the FunctionContext the model actually received (only when it could be reproduced
+        exactly); with it, evidence the model could not have seen is flagged."""
         self.f = facts
+        self.shown = shown
 
     def check(self, ev: Evidence) -> EvidenceCheck:
         handler = getattr(self, "_check_" + ev.kind.value)
         try:
-            return handler(ev)
+            result = handler(ev)
         except BinProofError as exc:
             return self._make(ev, S.UNCHECKABLE, "data_unavailable",
                               "the data needed to check this evidence could not be loaded",
                               missing="%s (%s)" % (ev.kind.value, type(exc).__name__))
+        return self._apply_shown(ev, result)
+
+    # ---- was it in the model's input? ------------------------------------------------
+
+    def _was_shown(self, ev: Evidence) -> Optional[bool]:
+        ctx, k = self.shown, ev.kind
+        if k in (EvidenceKind.INSTRUCTION, EvidenceKind.CALL):
+            return ev.address in {i.address for i in ctx.assembly}
+        if k is EvidenceKind.DECOMPILED:
+            if ctx.decompiled_c is None:
+                return False
+            cc = compact(ctx.decompiled_c)
+            return all(compact(p) in cc for p in (split_elisions(ev.quote) or [ev.quote]))
+        if k is EvidenceKind.STRING:
+            return any(ev.address == s.address or ev.address in s.sites for s in ctx.strings)
+        if k is EvidenceKind.IMPORT:
+            name = ev.quote.strip().strip("`'\"").rstrip("()").split("!")[-1].split("::")[-1].strip().lower()
+            return any(i.name.lower() == name for i in ctx.imports)
+        if k is EvidenceKind.XREF:
+            return (ev.address in {x.from_address for x in ctx.xrefs}
+                    or any(ev.address in r.call_sites for r in ctx.callers))
+        if k is EvidenceKind.RELATIONSHIP or (k is EvidenceKind.METADATA and _REL_LINE.match(ev.quote)):
+            m = _REL_LINE.match(ev.quote)
+            if not m:
+                return None
+            try:
+                addr = normalize_address(m.group(3))
+            except InvalidAddressError:
+                return None
+            return addr in {r.address for r in tuple(ctx.callers) + tuple(ctx.callees)}
+        return None   # parameters and metadata are always part of the input
+
+    def _apply_shown(self, ev: Evidence, result: EvidenceCheck) -> EvidenceCheck:
+        if self.shown is None or result.status not in (S.CONFIRMED, S.PARTIAL):
+            return result
+        if self._was_shown(ev) is not False:
+            return result
+        extra = ("; however this was NOT part of the input the model was shown (it was cut by the context "
+                 "limits), so the model cannot have derived it from what it saw")
+        if result.status is S.CONFIRMED:
+            return result.model_copy(update={"status": S.PARTIAL, "code": "not_in_model_context",
+                                             "reason": result.reason + extra})
+        return result.model_copy(update={"reason": result.reason + extra})
 
     # ---- helpers ------------------------------------------------------------------
 
@@ -358,24 +409,97 @@ class EvidenceChecker:
         return self._make(ev, S.NOT_FOUND, "parameter_not_found",
                           "no parameter matching %r is recorded or used in the decompiled code" % _clip(q, 60))
 
+    # ---- relationship (a caller/callee link) ---------------------------------------------------
+
+    def _check_relationship(self, ev: Evidence) -> EvidenceCheck:
+        m = _REL_LINE.match(ev.quote)
+        if not m:
+            return self._make(ev, S.UNCHECKABLE, "relationship_unparsable",
+                              "a relationship quote must look like 'NAME @ 0xADDRESS' (as listed under Callers/Callees)",
+                              missing="the quote could not be parsed as a caller/callee line")
+        role_word, name, addr_text, rest = m.groups()
+        try:
+            addr = normalize_address(addr_text)
+        except InvalidAddressError:
+            return self._make(ev, S.NOT_FOUND, "unknown_function", "%r is not a valid address" % addr_text)
+        role = (role_word or "").lower().replace(" ", "")
+        want_callee = role in ("", "callee", "calls")
+        want_caller = role in ("", "caller", "calledby")
+        lists = []
+        if want_callee and self.f.callees is not None:
+            lists.append(("callee", self.f.callees))
+        if want_caller and self.f.callers is not None:
+            lists.append(("caller", self.f.callers))
+        if not lists:
+            return self._make(ev, S.UNCHECKABLE, "relationship_data_unavailable",
+                              "call-graph data needed to check this relationship is unavailable",
+                              missing=self.f.missing("callees" if want_callee else "callers"))
+        for found_role, rels in lists:
+            rel = next((r for r in rels if r.function.address == addr), None)
+            if rel is None:
+                continue
+            if rel.function.name and name != rel.function.name:
+                return self._make(ev, S.MISMATCH, "relationship_name_mismatch",
+                                  "the function at %s is %r, not %r" % (addr, rel.function.name, name))
+            cited = _CALL_SITES.search(rest)
+            if cited:
+                bad = [a for a in (normalize_address(x) for x in _HEX_ADDR.findall(cited.group(1)))
+                       if a not in rel.call_sites]
+                if bad:
+                    return self._make(ev, S.MISMATCH, "call_site_mismatch",
+                                      "%s is a %s of this function, but %s is not among its call sites (%s)"
+                                      % (name, found_role, ", ".join(bad), ", ".join(rel.call_sites)))
+            if ev.address and ev.address not in rel.call_sites:
+                return self._make(ev, S.PARTIAL, "address_not_a_call_site",
+                                  "%s is a %s of this function, but %s is not one of its call sites (%s)"
+                                  % (name, found_role, ev.address, ", ".join(rel.call_sites)))
+            thunk = " (a thunk to %s)" % rel.thunk_target if rel.thunk_target else ""
+            return self._make(ev, S.CONFIRMED, "relationship_confirmed",
+                              "%s%s is a %s of this function, called from %s"
+                              % (name, thunk, found_role, ", ".join(rel.call_sites)))
+        try:
+            other = self.f.analysis.get_function(addr)
+        except LookupFailedError:
+            return self._make(ev, S.NOT_FOUND, "unknown_function", "no function exists at %s" % addr)
+        return self._make(ev, S.MISMATCH, "not_a_relation",
+                          "%s (%s) exists but is not %s of the analyzed function %s"
+                          % (other.name, addr, "a caller or callee" if not role else "a " + role.replace("calledby", "caller"),
+                             self.f.summary.name))
+
     # ---- metadata ------------------------------------------------------------------------------------
 
     def _check_metadata(self, ev: Evidence) -> EvidenceCheck:
+        if _REL_LINE.match(ev.quote):   # models often put call-graph lines here; check them for what they are
+            rel = self._check_relationship(ev)
+            if rel.status is S.CONFIRMED:
+                return rel.model_copy(update={
+                    "code": "relationship_via_metadata",
+                    "reason": rel.reason + " (cited as 'metadata'; the evidence kind for this is 'relationship')"})
+            return rel
         d, s = self.f.detail, self.f.summary
-        values: List[Optional[str]] = [d.name, d.signature, d.return_type, d.calling_convention, d.namespace,
-                                       s.address, str(d.size_bytes), str(d.instruction_count)]
+        q = ev.quote.strip()
+        cq = compact(q)
+
+        def word_in(value: Optional[str], text: str) -> bool:
+            return bool(value) and len(value) >= 3 and bool(
+                re.search(r"(?<![\w])%s(?![\w])" % re.escape(value), text, re.I))
+
+        program: List[Optional[str]] = []
         try:
             m = self.f.analysis.metadata
-            values += [m.executable_format, m.language_id, m.compiler_spec]
+            program = [m.executable_format, m.language_id, m.compiler_spec]
         except BinProofError:
             pass
-        cq = compact(ev.quote)
-
-        def matches(v: str) -> bool:
-            cv = compact(v)
-            return cq in cv or (len(cv) >= 4 and cv in cq)   # short values (like "8") prove nothing
-
-        if len(cq) >= 3 and any(matches(v) for v in values if v):
+        hit = (any(word_in(v, q) for v in (d.name, d.signature, s.address))
+               or any(word_in(v, q) or (len(cq) >= 6 and cq in compact(v)) or word_in(q, v) for v in program if v))
+        # generic values (namespace "Global", calling convention "unknown"...) only count when stated as such,
+        # never as a substring of some other name
+        for label, v in (("return type", d.return_type), ("calling convention", d.calling_convention),
+                         ("namespace", d.namespace)):
+            hit = hit or bool(v and re.fullmatch(r"(?:%s\s*[:=]\s*)?%s" % (re.escape(label), re.escape(v)), q, re.I))
+        hit = hit or bool(re.search(r"\b%d\s+instructions?\b" % d.instruction_count, q, re.I)
+                          or re.search(r"\b%d\s+bytes?\b" % d.size_bytes, q, re.I))
+        if len(cq) >= 3 and hit:
             return self._soft_address(ev, self._make(ev, S.CONFIRMED, "metadata_confirmed",
                                                      "matches recorded function or program metadata"))
         return self._make(ev, S.UNCHECKABLE, "metadata_not_checkable",

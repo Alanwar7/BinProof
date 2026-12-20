@@ -39,6 +39,7 @@ class Case:
     no_findings: Tuple[str, ...] = ()             # finding codes that must be absent
     evidence_status: Optional[str] = None         # expected layer-1 status (proves layers stay separate)
     reason: Optional[str] = None                  # substring expected in the joined reasons
+    basis: Optional[str] = None                   # decision rule that must have produced the status (policy v2)
     post: Optional[Callable] = None               # applied to the validated record (bypasses schema rules)
     limitation: bool = False
 
@@ -84,17 +85,17 @@ def blank_evidence(claim, section="behavior", index=0):
 B0 = "behavior[0]"
 CASES = [
     # ---- fabricated assembly / code ---------------------------------------------------------------
-    Case("fab-1", FAB, "instruction quote replaced by one that does not exist at that address", B0, PARTIAL,
+    Case("fab-1", FAB, "instruction quote replaced by one that does not exist at that address", B0, INVALID,
          set_ev(B0, 1, quote="XOR EAX,EAX"), codes=("call_site_confirmed", "quote_mismatch", "quote_matches")),
     Case("fab-2", FAB, "every instruction quote in a claim fabricated", "behavior[1]", INVALID,
          lambda d: [node(d, "behavior[1]")["evidence"][i].update(quote=q) for i, q in
                     enumerate(["XOR EAX,EAX", "MOV RAX,RBX", "INC ECX"])],
          codes=("quote_mismatch",) * 3),
-    Case("fab-3", FAB, "a real instruction quoted at the address of a different instruction", "behavior[1]", PARTIAL,
+    Case("fab-3", FAB, "a real instruction quoted at the address of a different instruction", "behavior[1]", INVALID,
          set_ev("behavior[1]", 0, quote="CMP RAX,0x10"), codes=("quote_mismatch", "quote_matches", "quote_matches")),
-    Case("fab-4", FAB, "call quoted with a fabricated target", B0, PARTIAL,
+    Case("fab-4", FAB, "call quoted with a fabricated target", B0, INVALID,
          set_ev(B0, 0, quote="CALL 0x00109999"), codes=("call_quote_mismatch", "quote_matches", "quote_matches")),
-    Case("fab-5", FAB, "fabricated decompiled-code fragment", "purpose", PARTIAL,
+    Case("fab-5", FAB, "fabricated decompiled-code fragment", "purpose", INVALID,
          set_ev("purpose", 0, quote="if (sVar1 == 0x20) { exit(1); }"),
          codes=("fragment_not_in_decompiled_code", "fragment_confirmed")),
     Case("fab-6", FAB, "all decompiled-code fragments fabricated", "purpose", INVALID,
@@ -110,31 +111,31 @@ CASES = [
                     enumerate([("0x00109998", "XOR EAX,EAX"), ("0x0010999c", "RET")])],
          codes=("address_not_in_data", "address_not_in_data")),
     # ---- incorrect addresses -------------------------------------------------------------------------
-    Case("addr-1", ADDR, "address does not exist anywhere in the binary", B0, PARTIAL,
+    Case("addr-1", ADDR, "address does not exist anywhere in the binary", B0, INVALID,
          set_ev(B0, 1, address="0x00109999"), codes=("call_site_confirmed", "address_not_in_data", "quote_matches")),
-    Case("addr-2", ADDR, "address belongs to a different function (main)", B0, PARTIAL,
+    Case("addr-2", ADDR, "address belongs to a different function (main)", B0, INVALID,
          set_ev(B0, 1, address="0x00101260"), codes=("call_site_confirmed", "address_in_other_function",
                                                        "quote_matches"), reason="belongs to function main"),
-    Case("addr-3", ADDR, "address points into the middle of an instruction", B0, PARTIAL,
+    Case("addr-3", ADDR, "address points into the middle of an instruction", B0, INVALID,
          set_ev(B0, 1, address="0x001011b1"), codes=("call_site_confirmed", "address_not_an_instruction_start",
                                                       "quote_matches")),
-    Case("addr-4", ADDR, "address off by one instruction (a jump instead of the compare)", B0, PARTIAL,
+    Case("addr-4", ADDR, "address off by one instruction (a jump instead of the compare)", B0, INVALID,
          set_ev(B0, 1, address="0x001011b4"), codes=("call_site_confirmed", "quote_mismatch", "quote_matches")),
     Case("addr-5", ADDR, "every address in a claim is wrong", "behavior[1]", INVALID,
          lambda d: [e.update(address="0x00109999") for e in node(d, "behavior[1]")["evidence"]],
          codes=("address_not_in_data",) * 3),
-    Case("addr-6", ADDR, "call evidence pointing at an instruction that is not a call", B0, PARTIAL,
+    Case("addr-6", ADDR, "call evidence pointing at an instruction that is not a call", B0, INVALID,
          set_ev(B0, 0, address="0x001011b0"), codes=("not_a_call", "quote_matches", "quote_matches")),
-    Case("addr-7", ADDR, "string that exists but is used by another function", B0, PARTIAL,
+    Case("addr-7", ADDR, "string that exists but is used by another function", B0, INVALID,
          set_ev(B0, 0, kind="string", address="0x00102004", quote="Enter serial: "),
          codes=("string_not_referenced_by_function", "quote_matches", "quote_matches")),
     # ---- incorrect function references -------------------------------------------------------------------
-    Case("ref-1", REF, "call evidence names the wrong callee", B0, PARTIAL,
+    Case("ref-1", REF, "call evidence names the wrong callee", B0, INVALID,
          set_ev(B0, 0, quote="CALL strcpy"), codes=("call_quote_mismatch", "quote_matches", "quote_matches")),
-    Case("ref-2", REF, "import that exists but this function never uses", B0, PARTIAL,
+    Case("ref-2", REF, "import that exists but this function never uses", B0, INVALID,
          set_ev(B0, 0, kind="import", address=None, quote="printf"),
          codes=("import_not_used_by_function", "quote_matches", "quote_matches")),
-    Case("ref-3", REF, "import that does not exist in the binary", B0, PARTIAL,
+    Case("ref-3", REF, "import that does not exist in the binary", B0, INVALID,
          set_ev(B0, 0, kind="import", address=None, quote="gets"),
          codes=("import_not_found", "quote_matches", "quote_matches")),
     Case("ref-4", REF, "claim says the function calls strcpy (it does not)", B0, CONTRADICTED,
@@ -152,7 +153,7 @@ CASES = [
     Case("ref-8", REF, "claim says the function delegates to copyHelper (internal name, plain text)", B0, CONTRADICTED,
          set_statement(B0, "Delegates the length check of 16 characters to copyHelper."),
          findings=("claimed_callee_not_called",)),
-    Case("ref-9", REF, "xref evidence at an address inside the function, not a reference to it", B0, PARTIAL,
+    Case("ref-9", REF, "xref evidence at an address inside the function, not a reference to it", B0, INVALID,
          set_ev(B0, 0, kind="xref", quote="CALL checkSerial"),
          codes=("no_reference_at_address", "quote_matches", "quote_matches")),
     # ---- missing evidence ------------------------------------------------------------------------------------
@@ -160,35 +161,36 @@ CASES = [
          codes=(), reason="no supporting evidence"),
     Case("miss-2", MISS, "only free-form metadata that cannot be checked", B0, UNVERIFIED,
          set_evidence(B0, [ev("metadata", "uses a custom packer")]), codes=("metadata_not_checkable",)),
-    Case("miss-3", MISS, "only a quote too short to prove anything", B0, PARTIAL,
+    Case("miss-3", MISS, "only a quote too short to prove anything", B0, UNVERIFIED,
          set_evidence(B0, [ev("instruction", "CMP", "0x001011b0")]), codes=("quote_too_short",)),
     # ---- evidence exists but does not support the claim --------------------------------------------------------
-    Case("unsup-1", UNSUP, "real but meaningless evidence (prologue/epilogue only)", B0, PARTIAL,
+    Case("unsup-1", UNSUP, "real but meaningless evidence (prologue/epilogue only)", B0, UNVERIFIED,
          set_evidence(B0, [ev("instruction", "PUSH RBP", "0x00101197"), ev("instruction", "RET", "0x00101223")]),
          codes=("quote_matches", "quote_matches"), findings=("evidence_is_boilerplate",), evidence_status=VERIFIED),
-    Case("unsup-2", UNSUP, "evidence swapped in from a different claim", B0, PARTIAL,
+    Case("unsup-2", UNSUP, "evidence swapped in from a different claim", B0, UNVERIFIED,
          lambda d: node(d, B0).update(evidence=copy.deepcopy(node(d, "behavior[1]")["evidence"])),
          findings=("evidence_does_not_cover_claim_specifics",), evidence_status=VERIFIED),
     Case("unsup-3", UNSUP, "claim states a constant (32) that exists nowhere", B0, PARTIAL,
          set_statement(B0, "Measures the input with strlen and fails if it is not 32 characters."),
          findings=("value_not_in_data",), evidence_status=VERIFIED),
-    Case("unsup-4", UNSUP, "fabricated constant 'grounded' only by the model's own note", B0, PARTIAL,
+    Case("unsup-4", UNSUP, "fabricated constant 'grounded' only by the model's own note", B0, UNVERIFIED,
          both(set_statement(B0, "Fails if the input is not 32 characters long."),
               set_ev(B0, 1, note="compares the length to 32")),
          findings=("value_not_in_data",), evidence_status=VERIFIED),
-    Case("unsup-5", UNSUP, "fabricated constant 'grounded' only by an invalid evidence quote", B0, PARTIAL,
+    Case("unsup-5", UNSUP, "fabricated constant 'grounded' only by an invalid evidence quote", B0, INVALID,
          both(set_statement(B0, "Fails if the input is not 32 characters long."),
               set_evidence(B0, [ev("instruction", "CMP RAX,0x20", "0x00109999"),
                                 ev("instruction", "MOV EAX,0xffffffff", "0x001011b6")])),
          findings=("value_not_in_data",)),
-    Case("unsup-6", UNSUP, "claim about 0xffffffff supported only by an instruction returning 0", "behavior[2]", PARTIAL,
+    Case("unsup-6", UNSUP, "claim about 0xffffffff supported only by an instruction returning 0", "behavior[2]", UNVERIFIED,
          both(set_statement("behavior[2]", "Returns 0xffffffff when the serial is valid."),
               set_evidence("behavior[2]", [ev("instruction", "MOV EAX,0x0", "0x0010121a")])),
          findings=("evidence_does_not_cover_claim_specifics",), evidence_status=VERIFIED),
     Case("unsup-7", UNSUP, "claim quotes text the function never uses", B0, PARTIAL,
          set_statement(B0, 'Prints "Enter password" when the serial is wrong.'),
          findings=("quoted_text_not_in_function",), evidence_status=VERIFIED),
-    Case("unsup-8", UNSUP, "decompiled evidence that is only a bare identifier", "purpose", PARTIAL,
+    Case("unsup-8", UNSUP, "decompiled evidence that is only a bare identifier (it replaced the only item "
+                           "that mentioned 16)", "purpose", UNVERIFIED,
          set_ev("purpose", 0, quote="local_1c"), codes=("fragment_too_generic", "fragment_confirmed")),
     # ---- controls: honest claims that must NOT be flagged ------------------------------------------------------------
     Case("ctl-1", CTRL, "NO damage: the real result", "purpose", VERIFIED, evidence_status=VERIFIED),
@@ -214,6 +216,22 @@ CASES = [
     Case("limit-3", LIMIT, "vague claim with no checkable specifics, backed by real evidence", B0, PARTIAL,
          set_statement(B0, "Performs a robust cryptographic validation of the input."), limitation=True),
 ]
+
+
+# the decision rule that must produce each status (pins WHY, not just what)
+_BASIS = {
+    "false_evidence": [c for c in ("fab-1","fab-2","fab-3","fab-4","fab-5","fab-6","fab-9","addr-1","addr-2","addr-3","addr-4",
+                                   "addr-5","addr-6","addr-7","ref-1","ref-2","ref-3","ref-9","unsup-5")],
+    "contradicted_by_data": ["ref-4","ref-5","ref-6","ref-7","ref-8"],
+    "no_evidence": ["miss-1"], "evidence_uncheckable": ["miss-2"], "evidence_too_weak": ["miss-3"],
+    "evidence_does_not_support_claim": ["unsup-1","unsup-2","unsup-4","unsup-6","unsup-8"],
+    "partial_support": ["fab-7","fab-8","unsup-3","unsup-7"],
+    "all_checks_passed": ["ctl-1","ctl-2","ctl-3","ctl-4","ctl-5"],
+}
+for _basis, _ids in _BASIS.items():
+    for _c in CASES:
+        if _c.id in _ids:
+            _c.basis = _basis
 
 
 def build_record(case):

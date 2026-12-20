@@ -36,6 +36,7 @@ class EvidenceKind(str, Enum):
     XREF = "xref"
     PARAMETER = "parameter"
     METADATA = "metadata"
+    RELATIONSHIP = "relationship"   # a caller/callee link, as listed in the Callers/Callees sections
 
 
 _ADDRESS_REQUIRED = {EvidenceKind.INSTRUCTION, EvidenceKind.CALL, EvidenceKind.STRING, EvidenceKind.XREF}

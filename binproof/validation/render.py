@@ -31,6 +31,12 @@ def render_report(r: ValidationReport) -> str:
         flag = "  (claimed high confidence)" if c.overconfident else ""
         out.append("\n[%s] %s%s" % (c.status.value, c.id, flag))
         out.append("  " + c.statement)
+        if c.basis:
+            note = ""
+            if c.status.value == "INVALID_EVIDENCE":
+                note = "; %d false item(s); the valid remainder %s the claim" % (
+                    c.invalid_evidence_count, "still supports" if c.valid_support else "does not support")
+            out.append("  basis: %s%s" % (c.basis, note))
         for e in c.evidence:
             where = " @ %s" % e.address if e.address else ""
             out.append("    %s %s%s  %r" % (_MARK[e.status], e.kind.value, where, e.quote[:70]))

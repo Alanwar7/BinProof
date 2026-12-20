@@ -83,6 +83,8 @@ class SupportFinding(_Model):
     severity: FindingSeverity
     message: str
     heuristic: bool = True
+    # what this finding MEANS for the status: contradicts | none_supported | some_unsupported | unverifiable | info
+    effect: str = ""
 
 
 class SemanticAssessment(_Model):
@@ -105,6 +107,9 @@ class ClaimResult(_Model):
     reasons: List[str] = Field(default_factory=list)
     missing_information: List[str] = Field(default_factory=list)
     overconfident: bool = False            # claimed "high" but not VERIFIED
+    basis: str = ""                        # the decision rule that produced `status` (policy v2)
+    invalid_evidence_count: int = 0        # evidence items that are provably false
+    valid_support: Optional[bool] = None   # for INVALID_EVIDENCE: do the VALID items alone still support the claim?
 
 
 class AnalysisInfo(_Model):
@@ -133,6 +138,7 @@ class ValidationSummary(_Model):
 
 class ValidationReport(_Model):
     schema_version: str = REPORT_SCHEMA_VERSION
+    policy_version: str = "1"              # status policy that produced the claim statuses ("1" for old reports)
     validated_at: str
     function: FunctionIdentity
     analysis_info: AnalysisInfo

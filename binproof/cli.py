@@ -141,7 +141,11 @@ def _cmd_validate(a: Analysis, args) -> int:
             raise BinProofError("validation needs pydantic: pip install 'binproof[ai]'") from None
         raise
 
-    report = RecordValidator(a).validate(load_record(args.result))
+    limits = None
+    if args.max_instructions:
+        from .ai.context import ContextLimits
+        limits = ContextLimits(max_instructions=args.max_instructions)
+    report = RecordValidator(a, context_limits=limits, status_policy=args.status_policy).validate(load_record(args.result))
     if args.output:
         try:
             with open(args.output, "w", encoding="utf-8") as fh:
@@ -160,6 +164,90 @@ def _cmd_validate(a: Analysis, args) -> int:
     if threshold and any(severity(c.status) >= severity(threshold) for c in report.claims):
         return 1
     return 0
+
+
+def _cmd_mutate(a: Analysis, args) -> int:
+    """Damage a real AI result in known ways, to test that `validate` notices."""
+    import json as _json
+    try:
+        from .validation import RecordValidator, load_record
+        from .validation import mutation as mut
+    except ImportError as exc:
+        if getattr(exc, "name", None) == "pydantic":
+            raise BinProofError("mutation testing needs pydantic: pip install 'binproof[ai]'") from None
+        raise
+    from pathlib import Path
+
+    record = load_record(args.result)                       # the original must itself be a valid result
+    original = _json.loads(Path(args.result).read_text(encoding="utf-8"))
+    limits = None
+    if args.max_instructions:
+        from .ai.context import ContextLimits
+        limits = ContextLimits(max_instructions=args.max_instructions)
+    baseline = RecordValidator(a, context_limits=limits, status_policy=args.status_policy).validate(record)
+    plan = mut.MutationPlan(a, original, baseline, seed=args.seed, per_operator=args.per_operator)
+    mutations = plan.generate()
+
+    def write(path, data):
+        try:
+            Path(path).write_text(_json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            raise BinProofError("cannot write %s: %s" % (path, exc.strerror or exc)) from None
+
+    if args.list:
+        print("%-5s %-26s %-30s %s" % ("ID", "OPERATOR", "CATEGORY", "WHAT IT DOES"))
+        for m in mutations:
+            print("%-5s %-26s %-30s %s" % (m.id, m.operator, m.category, m.description))
+        print("\n%d mutants (seed %d, up to %d per operator). Try one:  python -m binproof mutate %s -r %s "
+              "--apply %s" % (len(mutations), args.seed, args.per_operator or 0, args.directory, args.result,
+                              mutations[0].id if mutations else "M001"))
+        return 0
+
+    if args.apply:
+        m = next((x for x in plan.generate(everything=True) if x.id == args.apply.upper()), None)
+        if m is None:
+            raise BinProofError("no mutant %s for this result and export (`--list --per-operator 0` shows every "
+                                "possible mutant; ids are stable)" % args.apply)
+        out = args.output or str(Path(args.result).with_suffix("")) + ".%s.json" % m.id
+        write(out, mut.mutated_dict(original, m))
+        print("%s  %s\n  what was done : %s\n  validator must: %s\n  written to    : %s\n\nNow run:\n  "
+              "python -m binproof validate %s -r %s%s" % (m.id, m.operator, m.description, m.expectation(), out,
+                                                          args.directory, out,
+                                                          " --max-instructions %d" % args.max_instructions
+                                                          if args.max_instructions else ""))
+        return 0
+
+    if args.write_all:
+        out_dir = Path(args.out_dir)
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise BinProofError("cannot create %s: %s" % (out_dir, exc.strerror or exc)) from None
+        index = []
+        for m in mutations:
+            name = "%s_%s.json" % (m.id, m.operator)
+            write(out_dir / name, mut.mutated_dict(original, m))
+            index.append({"id": m.id, "file": name, "operator": m.operator, "category": m.category,
+                          "description": m.description, "target_claim": m.claim, "validator_must": m.expectation()})
+        write(out_dir / "index.json", {"source_result": str(args.result), "seed": args.seed, "mutants": index})
+        print("Wrote %d mutants and index.json to %s\nValidate one:  python -m binproof validate %s -r %s/%s"
+              % (len(mutations), out_dir, args.directory, out_dir, index[0]["file"] if index else "M001_x.json"))
+        return 0
+
+    if args.run:
+        outcomes = mut.run_mutations(a, original, mutations, baseline, context_limits=limits,
+                                     status_policy=args.status_policy)
+        if args.json:
+            print(_json.dumps({"summary": mut.summarize(outcomes), "outcomes": [
+                {"id": o.mutation.id, "operator": o.mutation.operator, "category": o.mutation.category,
+                 "result": o.result, "detail": o.detail} for o in outcomes]}, indent=2))
+        else:
+            print("Original result: %s" % ", ".join("%s %d" % (k, v) for k, v in baseline.summary.claims_by_status.items() if v))
+            print(mut.format_outcomes(outcomes))
+        s = mut.summarize(outcomes)
+        return 1 if (s["missed"] or s["false_alarms"] or s["status_mismatches"]) else 0
+
+    raise BinProofError("choose one of --list, --apply ID, --write-all or --run")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -208,8 +296,29 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--result", "-r", required=True, metavar="FILE", help="JSON saved by `analyze --output`")
     p.add_argument("--output", "-o", metavar="FILE", help="save the validation report as JSON")
     p.add_argument("--json", action="store_true", help="print the report as JSON instead of text")
+    p.add_argument("--max-instructions", type=int,
+                   help="the --max-instructions the analysis was run with (so what the model saw can be rebuilt)")
+    p.add_argument("--status-policy", choices=["v1", "v2"], default="v2",
+                   help="claim status rules: v2 (default) separates false evidence, unsupported claims and "
+                        "contradictions; v1 is the original")
     p.add_argument("--fail-on", choices=["never", "invalid", "unverified", "partial"], default="never",
                    help="exit 1 if any claim is at least this bad (default: never). A binary hash mismatch always exits 3")
+    p = add("mutate", _cmd_mutate, "damage a real AI result in known ways to test that `validate` catches it")
+    p.add_argument("--result", "-r", required=True, metavar="FILE", help="a result saved by `analyze --output`")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help="list the mutants that can be made from this result")
+    mode.add_argument("--apply", metavar="ID", help="write ONE mutated result (then validate it yourself)")
+    mode.add_argument("--write-all", action="store_true", help="write every mutant plus index.json to --out-dir")
+    mode.add_argument("--run", action="store_true", help="validate every mutant and score the validator")
+    p.add_argument("--output", "-o", metavar="FILE", help="with --apply: where to write the mutated result")
+    p.add_argument("--out-dir", default="mutants", metavar="DIR", help="with --write-all (default: mutants)")
+    p.add_argument("--seed", type=int, default=0, help="selection seed (default 0); same seed, same ids")
+    p.add_argument("--per-operator", type=int, default=2,
+                   help="mutants per kind of damage to list/write/run (default 2; 0 = every possible one); "
+                        "ids stay the same whatever you choose")
+    p.add_argument("--json", action="store_true", help="with --run: print the scores as JSON")
+    p.add_argument("--max-instructions", type=int, help="the --max-instructions the analysis was run with")
+    p.add_argument("--status-policy", choices=["v1", "v2"], default="v2", help="claim status rules (default v2)")
     return ap
 
 

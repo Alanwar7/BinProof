@@ -1,0 +1,367 @@
+{
+  "schema_version": "1",
+  "function": {
+    "address": "0x00101226",
+    "name": "main",
+    "signature": "undefined main()"
+  },
+  "analysis": {
+    "purpose": {
+      "evidence": [
+        {
+          "kind": "metadata",
+          "address": null,
+          "quote": "name: main",
+          "note": null
+        },
+        {
+          "kind": "decompiled_code",
+          "address": null,
+          "quote": "iVar1 = checkSerial(param_2[1]);",
+          "note": null
+        },
+        {
+          "kind": "relationship",
+          "address": "0x00101258",
+          "quote": "checkSerial @ 0x00101197 | call sites: 0x00101258 | signature: undefined checkSerial()",
+          "note": null
+        },
+        {
+          "kind": "string",
+          "address": "0x00102011",
+          "quote": "Good Serial",
+          "note": null
+        },
+        {
+          "kind": "string",
+          "address": "0x0010201d",
+          "quote": "Bad Serial",
+          "note": null
+        }
+      ],
+      "confidence": "high",
+      "statement": "Acts as the program entry point main, checking that two arguments (argc == 2) are supplied, passing the second argument to checkSerial, printing \"Good Serial\" and returning 0 if checkSerial returns 0, or printing \"Bad Serial\" and returning 0xffffffff otherwise."
+    },
+    "behavior": [
+      {
+        "evidence": [
+          {
+            "kind": "instruction",
+            "address": "0x0010122e",
+            "quote": "MOV dword ptr [RBP + -0x4],EDI",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101231",
+            "quote": "MOV qword ptr [RBP + -0x10],RSI",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "Stores EDI (param_1) and RSI (param_2) in stack slots [RBP + -0x4] and [RBP + -0x10]."
+      },
+      {
+        "evidence": [
+          {
+            "kind": "instruction",
+            "address": "0x00101235",
+            "quote": "CMP dword ptr [RBP + -0x4],0x2",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101239",
+            "quote": "JZ 0x0010124a",
+            "note": null
+          },
+          {
+            "kind": "call",
+            "address": "0x00101245",
+            "quote": "CALL 0x00101169",
+            "note": null
+          },
+          {
+            "kind": "relationship",
+            "address": "0x00101245",
+            "quote": "usage @ 0x00101169 | call sites: 0x00101245 | signature: undefined usage()",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "Compares param_1 against 2; if not equal, loads *param_2 into RDI and calls usage."
+      },
+      {
+        "evidence": [
+          {
+            "kind": "instruction",
+            "address": "0x0010124e",
+            "quote": "ADD RAX,0x8",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101252",
+            "quote": "MOV RAX,qword ptr [RAX]",
+            "note": null
+          },
+          {
+            "kind": "call",
+            "address": "0x00101258",
+            "quote": "CALL 0x00101197",
+            "note": null
+          },
+          {
+            "kind": "relationship",
+            "address": "0x00101258",
+            "quote": "checkSerial @ 0x00101197 | call sites: 0x00101258 | signature: undefined checkSerial()",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "Loads param_2[1] (offset +0x8) into RDI and calls checkSerial."
+      },
+      {
+        "evidence": [
+          {
+            "kind": "instruction",
+            "address": "0x0010125d",
+            "quote": "TEST EAX,EAX",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x0010125f",
+            "quote": "JNZ 0x00101274",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101261",
+            "quote": "LEA RDI,[0x102011]",
+            "note": null
+          },
+          {
+            "kind": "call",
+            "address": "0x00101268",
+            "quote": "CALL 0x00101030",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x0010126d",
+            "quote": "MOV EAX,0x0",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "Tests EAX; if 0, calls puts with \"Good Serial\" and returns 0."
+      },
+      {
+        "evidence": [
+          {
+            "kind": "instruction",
+            "address": "0x00101274",
+            "quote": "LEA RDI,[0x10201d]",
+            "note": null
+          },
+          {
+            "kind": "call",
+            "address": "0x0010127b",
+            "quote": "CALL 0x00101030",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101280",
+            "quote": "MOV EAX,0xffffffff",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101286",
+            "quote": "RET",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "If EAX is non-zero, calls puts with \"Bad Serial\" and returns 0xffffffff."
+      }
+    ],
+    "inputs": [
+      {
+        "evidence": [
+          {
+            "kind": "decompiled_code",
+            "address": null,
+            "quote": "undefined8 main(int param_1,undefined8 *param_2)",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x0010122e",
+            "quote": "MOV dword ptr [RBP + -0x4],EDI",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "name": "param_1",
+        "type": "int",
+        "description": "Argument count passed in EDI (standard main argc), compared against 2."
+      },
+      {
+        "evidence": [
+          {
+            "kind": "decompiled_code",
+            "address": null,
+            "quote": "undefined8 main(int param_1,undefined8 *param_2)",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101231",
+            "quote": "MOV qword ptr [RBP + -0x10],RSI",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "name": "param_2",
+        "type": "undefined8 *",
+        "description": "Pointer array passed in RSI (standard main argv); *param_2 is passed to usage and param_2[1] is passed to checkSerial."
+      }
+    ],
+    "outputs": [
+      {
+        "evidence": [
+          {
+            "kind": "decompiled_code",
+            "address": null,
+            "quote": "uVar2 = 0;",
+            "note": null
+          },
+          {
+            "kind": "decompiled_code",
+            "address": null,
+            "quote": "uVar2 = 0xffffffff;",
+            "note": null
+          },
+          {
+            "kind": "decompiled_code",
+            "address": null,
+            "quote": "return uVar2;",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x0010126d",
+            "quote": "MOV EAX,0x0",
+            "note": null
+          },
+          {
+            "kind": "instruction",
+            "address": "0x00101280",
+            "quote": "MOV EAX,0xffffffff",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "name": "return value",
+        "type": "undefined8",
+        "description": "Returns 0 in EAX when checkSerial returns 0, or 0xffffffff when checkSerial returns a non-zero value."
+      }
+    ],
+    "side_effects": [
+      {
+        "evidence": [
+          {
+            "kind": "import",
+            "address": null,
+            "quote": "<EXTERNAL>!puts",
+            "note": null
+          },
+          {
+            "kind": "relationship",
+            "address": "0x00101268",
+            "quote": "puts @ 0x00101030 | call sites: 0x00101268, 0x0010127b | thunk to puts; signature: int puts(char * __s)",
+            "note": null
+          },
+          {
+            "kind": "string",
+            "address": "0x00102011",
+            "quote": "Good Serial",
+            "note": null
+          },
+          {
+            "kind": "string",
+            "address": "0x0010201d",
+            "quote": "Bad Serial",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "Writes either \"Good Serial\" or \"Bad Serial\" to standard output via the imported C library function puts."
+      },
+      {
+        "evidence": [
+          {
+            "kind": "call",
+            "address": "0x00101245",
+            "quote": "CALL 0x00101169",
+            "note": null
+          },
+          {
+            "kind": "relationship",
+            "address": "0x00101245",
+            "quote": "usage @ 0x00101169 | call sites: 0x00101245 | signature: undefined usage()",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "Calls usage(*param_2) when param_1 != 2."
+      },
+      {
+        "evidence": [
+          {
+            "kind": "call",
+            "address": "0x00101258",
+            "quote": "CALL 0x00101197",
+            "note": null
+          },
+          {
+            "kind": "relationship",
+            "address": "0x00101258",
+            "quote": "checkSerial @ 0x00101197 | call sites: 0x00101258 | signature: undefined checkSerial()",
+            "note": null
+          }
+        ],
+        "confidence": "high",
+        "statement": "Calls checkSerial(param_2[1])."
+      }
+    ],
+    "confidence": "high",
+    "confidence_rationale": "All 27 instructions and the complete Ghidra decompilation of main are provided, making its control flow, arguments, string outputs, and return values directly observable; only the internals of usage and checkSerial are outside the provided snippet.",
+    "uncertainties": [
+      {
+        "description": "Whether usage terminates the process or returns to main; if it returns when param_1 < 2, main would subsequently dereference param_2[1].",
+        "missing_information": "Disassembly and decompilation of usage @ 0x00101169."
+      },
+      {
+        "description": "How checkSerial validates the input string and what side effects it has.",
+        "missing_information": "Disassembly and decompilation of checkSerial @ 0x00101197."
+      }
+    ]
+  },
+  "context_notes": [],
+  "provenance": {
+    "provider": "openai-compatible",
+    "model": "gemini-4-hydrogen",
+    "created_at": "2026-12-08T19:21:38+00:00",
+    "prompt_version": "2",
+    "context_sha256": "4da55ce0e7d1e1e252365c2450d6fffe4204f9e0017774419e78dec018093529",
+    "attempts": 2,
+    "input_tokens": 10499,
+    "output_tokens": 5935,
+    "program_name": "SimpleKeyGen",
+    "program_sha256": "95d4e0ba3b1c804e6ad051ef09e242e916bf768661dee835bfec96576839d09c"
+  }
+}

@@ -15,7 +15,7 @@ from typing import Optional
 
 from .context import FunctionContext
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 # A filled-in example of the required output. tests/test_ai_prompts.py checks it
 # against the Pydantic schema, so the prompt cannot drift from the validator.
@@ -26,6 +26,8 @@ EXAMPLE_OUTPUT = {
             {"kind": "call", "address": "0x00401120", "quote": "CALL strcmp",
              "note": "standard C string comparison"},
             {"kind": "string", "address": "0x00402020", "quote": "EXAMPLE-VALUE"},
+            {"kind": "relationship", "address": "0x00401120", "quote": "strcmp @ 0x00401310 | call sites: 0x00401120",
+             "note": "callee of this function"},
         ],
         "confidence": "high",
     },
@@ -69,7 +71,9 @@ RULES
 2. Every finding needs at least one evidence item copied EXACTLY from the data. For kinds instruction, call, string \
 and xref give the one address exactly as shown. "quote" is the exact instruction text, code fragment, string value or \
 function/import name as shown. Use kind decompiled_code for fragments of the decompiled C (no address), parameter for \
-a parameter name, import for an imported function, metadata for program or function facts.
+a parameter name, import for an imported function, metadata for program or function facts, and relationship \
+for a caller or callee link: quote the line exactly as listed under Callers or Callees (for example \
+"frame_dummy @ 0x00101160 | call sites: 0x001012d9") and put a call-site address in "address".
 3. You may use general knowledge of what well-known library/API functions do (for example strcmp compares strings), \
 but cite the call or import as evidence and treat the conclusion as an inference.
 4. If something cannot be determined (truncated data, unresolved indirect calls, missing decompilation, unknown \
@@ -89,7 +93,7 @@ Respond with exactly one JSON object and nothing else (no markdown fences, no co
 - confidence: overall "low" | "medium" | "high", with confidence_rationale (string)
 - uncertainties: [ {description, missing_information} ]  what cannot be determined from the data
 evidence item: {kind, address, quote, note}; kind is one of instruction, decompiled_code, string, call, import, \
-xref, parameter, metadata. Use empty lists where nothing applies.
+xref, parameter, metadata, relationship. Use empty lists where nothing applies.
 
 Example of the required shape (the content is illustrative only):
 """ + json.dumps(EXAMPLE_OUTPUT, indent=2)

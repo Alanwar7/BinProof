@@ -105,7 +105,9 @@ def test_wrong_address_is_not_found_and_other_evidence_still_counts(analysis):
     c = claim(rep, "behavior[0]")
     assert c.evidence[1].status is S.NOT_FOUND and c.evidence[1].code == "address_not_in_data"
     assert c.evidence[0].status is S.CONFIRMED
-    assert c.status is C.PARTIALLY_VERIFIED and "1 of 3 evidence items are invalid" in c.reasons[0]
+    # policy v2: any provably false item makes the claim INVALID_EVIDENCE; the report says the rest still stands
+    assert c.status is C.INVALID_EVIDENCE and "1 of 3 evidence items are provably false" in c.reasons[0]
+    assert c.invalid_evidence_count == 1 and c.valid_support is True and c.basis == "false_evidence"
 
 
 def test_all_evidence_invalid_means_invalid_evidence(analysis):
@@ -125,7 +127,7 @@ def test_fabricated_instruction_at_real_address(analysis):
     c = claim(validate(analysis, set_ev(["behavior", 0], 1, quote="XOR EAX,EAX")), "behavior[0]")
     e = c.evidence[1]
     assert e.status is S.MISMATCH and e.code == "quote_mismatch" and e.actual == "CMP RAX,0x10"
-    assert "XOR EAX,EAX" in e.reason and c.status is C.PARTIALLY_VERIFIED
+    assert "XOR EAX,EAX" in e.reason and c.status is C.INVALID_EVIDENCE
 
 
 def test_fabricated_decompiled_fragment(analysis):
@@ -190,7 +192,9 @@ def test_contradiction_is_downgraded_when_indirect_calls_exist(analysis):
     rec = synthetic(DISP, "dispatcher", "Calls strcpy through a function pointer.",
                     [{"kind": "instruction", "address": "0x00101308", "quote": "CALL RAX"}])
     c = claim(RecordValidator(analysis).validate(rec), "purpose")
-    assert c.status is C.PARTIALLY_VERIFIED and c.findings[0].code == "claimed_callee_unverifiable"
+    # the call data is incomplete, so no contradiction; but nothing supports the claim's only specific (strcpy)
+    assert c.status is C.UNVERIFIED and c.findings[0].code == "claimed_callee_unverifiable"
+    assert c.basis == "evidence_does_not_support_claim"
     assert "indirect calls" in c.findings[0].message
 
 
@@ -348,7 +352,8 @@ def test_report_round_trips_as_json_and_keeps_original_claims(analysis):
     assert again == rep
     assert claim(again, "behavior[0]").original_claim["evidence"][1]["quote"] == "XOR EAX,EAX"
     text = render_report(rep)
-    assert "[PARTIALLY_VERIFIED] behavior[0]" in text and "[XX] instruction @ 0x001011b0" in text
+    assert "[INVALID_EVIDENCE] behavior[0]" in text and "[XX] instruction @ 0x001011b0" in text
+    assert "basis: false_evidence; 1 false item(s); the valid remainder still supports the claim" in text
     assert "STATUS KEY" in text
 
 
@@ -399,9 +404,11 @@ def test_cli_json_output_and_fail_on(export, tmp_path, capsys):
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps(d))
     assert main(["validate", str(export), "-r", str(bad), "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["summary"]["claims_by_status"]["PARTIALLY_VERIFIED"] == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["summary"]["claims_by_status"]["INVALID_EVIDENCE"] == 1 and out["policy_version"] == "2"
     assert main(["validate", str(export), "-r", str(bad), "--fail-on", "partial"]) == 1
-    assert main(["validate", str(export), "-r", str(bad), "--fail-on", "invalid"]) == 0
+    assert main(["validate", str(export), "-r", str(bad), "--fail-on", "invalid"]) == 1    # a fabricated item is INVALID
+    assert main(["validate", str(export), "-r", str(bad), "--status-policy", "v1", "--fail-on", "invalid"]) == 0
     assert main(["validate", str(export), "-r", str(DATA), "--fail-on", "partial"]) == 0
     capsys.readouterr()
 

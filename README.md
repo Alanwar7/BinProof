@@ -23,7 +23,7 @@ a.problems                            # non-fatal issues found while loading
 ```
 CLI: `python -m binproof inspect|functions|function|callers|callees|xrefs|strings|imports <export-dir>`
 
-Tests: `pip install -e '.[dev]' && pytest` (expect 332 passed, 3 xfailed)
+Tests: `pip install -e '.[dev]' && pytest` (expect 458 passed, 3 xfailed)
 
 Strings, names and decompiled code come from the analyzed binary. Treat them as untrusted data.
 
@@ -62,11 +62,25 @@ reported separately in every claim:
 3. **Semantic checks** (`validation/semantic.py`): interface only. Plug in a `SemanticVerifier` to judge whether evidence
    actually supports a claim; `RecordValidator(analysis, semantic_verifier=...)`.
 
-Claim statuses: `VERIFIED`, `PARTIALLY_VERIFIED`, `UNVERIFIED`, `INVALID_EVIDENCE`, and `CONTRADICTED` (extracted data
-refutes the claim). VERIFIED means the evidence is real and grounded, never that the interpretation is proven.
-`--fail-on invalid|unverified|partial` makes the command exit 1 for scripts.
+Claim statuses (policy v2): `CONTRADICTED` (the extracted data refutes the claim), `INVALID_EVIDENCE` (at least one cited item is provably false), `UNVERIFIED` (no evidence, uncheckable or too-weak evidence, or real evidence that supports none of the claim's specifics), `PARTIALLY_VERIFIED` (some aspects supported, some not), `VERIFIED` (everything checked passed; never proof of correctness). `--status-policy v1` restores the original rules.
 
-Full details, the corruption test matrix and the validator's current limitations: [docs/VALIDATION.md](docs/VALIDATION.md). A result from a different binary (hash mismatch) exits with code 3.
+### Testing the validator itself
+
+When the model makes no mistakes you cannot see whether the validator would catch one, so BinProof can damage a real
+result in known ways and check that `validate` notices (and that harmless edits are not flagged):
+
+```bash
+python -m binproof mutate output/<export-dir> -r result.json --list                    # what can be made
+python -m binproof mutate output/<export-dir> -r result.json --apply M014 -o bad.json  # write ONE mutant...
+python -m binproof validate output/<export-dir> -r bad.json                            # ...and test it yourself
+python -m binproof mutate output/<export-dir> -r result.json --write-all --out-dir mutants/   # all of them + index.json
+python -m binproof mutate output/<export-dir> -r result.json --run                     # score everything
+```
+
+If you ran `analyze` with `--max-instructions N`, pass the same flag to `validate` and `mutate`; then evidence the
+model could not have seen is flagged `not_in_model_context`.
+
+Full details, the corruption test matrix and the validator's current limitations: [docs/VALIDATION.md](docs/VALIDATION.md); planned semantic verification and whole-program work: [docs/ROADMAP.md](docs/ROADMAP.md). A result from a different binary (hash mismatch) exits with code 3.
 
 Test data: `tests/data/checkserial_result.json` is a real Gemini result. `tests/checkserial_fixture.py` is a
 RECONSTRUCTED export consistent with it (not real Ghidra output); swap in a real export when convenient.

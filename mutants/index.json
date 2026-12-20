@@ -1,0 +1,474 @@
+{
+  "source_result": "tests/data/csu_init_result.json",
+  "seed": 0,
+  "mutants": [
+    {
+      "id": "M013",
+      "file": "M013_addr_nonexistent.json",
+      "operator": "addr_nonexistent",
+      "category": "incorrect_address",
+      "description": "address replaced by one that exists nowhere in the binary",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing address_not_in_data"
+    },
+    {
+      "id": "M028",
+      "file": "M028_addr_nonexistent.json",
+      "operator": "addr_nonexistent",
+      "category": "incorrect_address",
+      "description": "address replaced by one that exists nowhere in the binary",
+      "target_claim": "side_effects[0]",
+      "validator_must": "claim side_effects[0] -> PARTIALLY_VERIFIED or worse, showing address_not_in_data"
+    },
+    {
+      "id": "M054",
+      "file": "M054_addr_other_function.json",
+      "operator": "addr_other_function",
+      "category": "incorrect_address",
+      "description": "address replaced by the entry of another function (_init)",
+      "target_claim": "inputs[2]",
+      "validator_must": "claim inputs[2] -> PARTIALLY_VERIFIED or worse, showing address_in_other_function"
+    },
+    {
+      "id": "M058",
+      "file": "M058_addr_other_function.json",
+      "operator": "addr_other_function",
+      "category": "incorrect_address",
+      "description": "address replaced by the entry of another function (_init)",
+      "target_claim": "side_effects[1]",
+      "validator_must": "claim side_effects[1] -> PARTIALLY_VERIFIED or worse, showing address_in_other_function"
+    },
+    {
+      "id": "M060",
+      "file": "M060_addr_mid_instruction.json",
+      "operator": "addr_mid_instruction",
+      "category": "incorrect_address",
+      "description": "address moved one byte into the middle of an instruction",
+      "target_claim": "purpose",
+      "validator_must": "claim purpose -> PARTIALLY_VERIFIED or worse, showing address_not_an_instruction_start"
+    },
+    {
+      "id": "M072",
+      "file": "M072_addr_mid_instruction.json",
+      "operator": "addr_mid_instruction",
+      "category": "incorrect_address",
+      "description": "address moved one byte into the middle of an instruction",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing address_not_an_instruction_start"
+    },
+    {
+      "id": "M095",
+      "file": "M095_addr_next_instruction.json",
+      "operator": "addr_next_instruction",
+      "category": "incorrect_address",
+      "description": "address shifted to the NEXT instruction (0x001012c8), keeping the old quote",
+      "target_claim": "behavior[3]",
+      "validator_must": "claim behavior[3] -> PARTIALLY_VERIFIED or worse, showing quote_mismatch"
+    },
+    {
+      "id": "M103",
+      "file": "M103_addr_next_instruction.json",
+      "operator": "addr_next_instruction",
+      "category": "incorrect_address",
+      "description": "address shifted to the NEXT instruction (0x001012ea), keeping the old quote",
+      "target_claim": "behavior[5]",
+      "validator_must": "claim behavior[5] -> PARTIALLY_VERIFIED or worse, showing quote_mismatch"
+    },
+    {
+      "id": "M121",
+      "file": "M121_quote_fabricated.json",
+      "operator": "quote_fabricated",
+      "category": "fabricated_instruction",
+      "description": "instruction quote replaced by a fabricated 'XOR EAX,EAX'",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing quote_mismatch"
+    },
+    {
+      "id": "M124",
+      "file": "M124_quote_fabricated.json",
+      "operator": "quote_fabricated",
+      "category": "fabricated_instruction",
+      "description": "instruction quote replaced by a fabricated 'XOR EAX,EAX'",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing quote_mismatch"
+    },
+    {
+      "id": "M134",
+      "file": "M134_call_target_fabricated.json",
+      "operator": "call_target_fabricated",
+      "category": "fabricated_instruction",
+      "description": "call quoted with a fabricated target",
+      "target_claim": "behavior[2]",
+      "validator_must": "claim behavior[2] -> PARTIALLY_VERIFIED or worse, showing call_quote_mismatch or not_a_call"
+    },
+    {
+      "id": "M135",
+      "file": "M135_call_target_fabricated.json",
+      "operator": "call_target_fabricated",
+      "category": "fabricated_instruction",
+      "description": "call quoted with a fabricated target",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing call_quote_mismatch or not_a_call"
+    },
+    {
+      "id": "M139",
+      "file": "M139_decompiled_fabricated.json",
+      "operator": "decompiled_fabricated",
+      "category": "fabricated_instruction",
+      "description": "decompiled-code fragment replaced by invented code",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing fragment_not_in_decompiled_code"
+    },
+    {
+      "id": "M140",
+      "file": "M140_decompiled_fabricated.json",
+      "operator": "decompiled_fabricated",
+      "category": "fabricated_instruction",
+      "description": "decompiled-code fragment replaced by invented code",
+      "target_claim": "inputs[0]",
+      "validator_must": "claim inputs[0] -> PARTIALLY_VERIFIED or worse, showing fragment_not_in_decompiled_code"
+    },
+    {
+      "id": "M147",
+      "file": "M147_string_unreferenced.json",
+      "operator": "string_unreferenced",
+      "category": "incorrect_address",
+      "description": "evidence replaced by a string ('GCC: (GNU) 8.2.1 201') this function never references",
+      "target_claim": "behavior[0]",
+      "validator_must": "claim behavior[0] -> PARTIALLY_VERIFIED or worse, showing string_not_referenced_by_function"
+    },
+    {
+      "id": "M159",
+      "file": "M159_string_unreferenced.json",
+      "operator": "string_unreferenced",
+      "category": "incorrect_address",
+      "description": "evidence replaced by a string ('GCC: (GNU) 8.2.1 201') this function never references",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing string_not_referenced_by_function"
+    },
+    {
+      "id": "M174",
+      "file": "M174_evidence_swapped.json",
+      "operator": "evidence_swapped",
+      "category": "unsupported_claim",
+      "description": "evidence of claim behavior[0] moved into claim behavior[2]",
+      "target_claim": "behavior[2]",
+      "validator_must": "claim behavior[2] -> PARTIALLY_VERIFIED or worse, showing evidence_does_not_cover_claim_specifics"
+    },
+    {
+      "id": "M176",
+      "file": "M176_evidence_swapped.json",
+      "operator": "evidence_swapped",
+      "category": "unsupported_claim",
+      "description": "evidence of claim behavior[1] moved into claim behavior[4]",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing evidence_does_not_cover_claim_specifics"
+    },
+    {
+      "id": "M182",
+      "file": "M182_constant_changed.json",
+      "operator": "constant_changed",
+      "category": "unsupported_claim",
+      "description": "constant 0x103de8 in the claim text changed to 0x7a31",
+      "target_claim": "behavior[1]",
+      "validator_must": "claim behavior[1] -> PARTIALLY_VERIFIED or worse, showing value_not_in_data"
+    },
+    {
+      "id": "M185",
+      "file": "M185_constant_changed.json",
+      "operator": "constant_changed",
+      "category": "unsupported_claim",
+      "description": "constant 0 in the claim text changed to 31281",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing value_not_in_data"
+    },
+    {
+      "id": "M198",
+      "file": "M198_boilerplate_evidence.json",
+      "operator": "boilerplate_evidence",
+      "category": "unsupported_claim",
+      "description": "evidence replaced by a meaningless 'ENDBR64'",
+      "target_claim": "inputs[3]",
+      "validator_must": "claim inputs[3] -> PARTIALLY_VERIFIED or worse, showing evidence_is_boilerplate"
+    },
+    {
+      "id": "M199",
+      "file": "M199_boilerplate_evidence.json",
+      "operator": "boilerplate_evidence",
+      "category": "unsupported_claim",
+      "description": "evidence replaced by a meaningless 'ENDBR64'",
+      "target_claim": "side_effects[0]",
+      "validator_must": "claim side_effects[0] -> PARTIALLY_VERIFIED or worse, showing evidence_is_boilerplate"
+    },
+    {
+      "id": "M203",
+      "file": "M203_callee_fabricated.json",
+      "operator": "callee_fabricated",
+      "category": "incorrect_function_reference",
+      "description": "claim behavior[1] now says it calls a function that does not exist",
+      "target_claim": "behavior[1]",
+      "validator_must": "claim behavior[1] -> CONTRADICTED or worse, showing claimed_callee_unknown"
+    },
+    {
+      "id": "M205",
+      "file": "M205_callee_fabricated.json",
+      "operator": "callee_fabricated",
+      "category": "incorrect_function_reference",
+      "description": "claim behavior[3] now says it calls a function that does not exist",
+      "target_claim": "behavior[3]",
+      "validator_must": "claim behavior[3] -> CONTRADICTED or worse, showing claimed_callee_unknown"
+    },
+    {
+      "id": "M215",
+      "file": "M215_callee_wrong.json",
+      "operator": "callee_wrong",
+      "category": "incorrect_function_reference",
+      "description": "claim behavior[0] now says it calls FUN_00101020 (a real function it does not call)",
+      "target_claim": "behavior[0]",
+      "validator_must": "claim behavior[0] -> CONTRADICTED or worse, showing claimed_callee_not_called"
+    },
+    {
+      "id": "M225",
+      "file": "M225_callee_wrong.json",
+      "operator": "callee_wrong",
+      "category": "incorrect_function_reference",
+      "description": "claim side_effects[0] now says it calls FUN_00101020 (a real function it does not call)",
+      "target_claim": "side_effects[0]",
+      "validator_must": "claim side_effects[0] -> CONTRADICTED or worse, showing claimed_callee_not_called"
+    },
+    {
+      "id": "M228",
+      "file": "M228_caller_wrong.json",
+      "operator": "caller_wrong",
+      "category": "incorrect_function_reference",
+      "description": "claim behavior[0] now says it is called by FUN_00101020 (it is not)",
+      "target_claim": "behavior[0]",
+      "validator_must": "claim behavior[0] -> CONTRADICTED or worse, showing claimed_caller_not_found"
+    },
+    {
+      "id": "M237",
+      "file": "M237_caller_wrong.json",
+      "operator": "caller_wrong",
+      "category": "incorrect_function_reference",
+      "description": "claim inputs[3] now says it is called by FUN_00101020 (it is not)",
+      "target_claim": "inputs[3]",
+      "validator_must": "claim inputs[3] -> CONTRADICTED or worse, showing claimed_caller_not_found"
+    },
+    {
+      "id": "M245",
+      "file": "M245_negated_true_callee.json",
+      "operator": "negated_true_callee",
+      "category": "incorrect_function_reference",
+      "description": "claim behavior[4] now says it NEVER calls __do_global_dtors_aux (it does)",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> CONTRADICTED or worse, showing claimed_absence_but_called"
+    },
+    {
+      "id": "M247",
+      "file": "M247_negated_true_callee.json",
+      "operator": "negated_true_callee",
+      "category": "incorrect_function_reference",
+      "description": "claim inputs[0] now says it NEVER calls __do_global_dtors_aux (it does)",
+      "target_claim": "inputs[0]",
+      "validator_must": "claim inputs[0] -> CONTRADICTED or worse, showing claimed_absence_but_called"
+    },
+    {
+      "id": "M253",
+      "file": "M253_call_quote_wrong_callee.json",
+      "operator": "call_quote_wrong_callee",
+      "category": "incorrect_function_reference",
+      "description": "call evidence quoted with the wrong callee 'FUN_00101020'",
+      "target_claim": "purpose",
+      "validator_must": "claim purpose -> PARTIALLY_VERIFIED or worse, showing call_quote_mismatch"
+    },
+    {
+      "id": "M257",
+      "file": "M257_call_quote_wrong_callee.json",
+      "operator": "call_quote_wrong_callee",
+      "category": "incorrect_function_reference",
+      "description": "call evidence quoted with the wrong callee 'FUN_00101020'",
+      "target_claim": "side_effects[0]",
+      "validator_must": "claim side_effects[0] -> PARTIALLY_VERIFIED or worse, showing call_quote_mismatch"
+    },
+    {
+      "id": "M270",
+      "file": "M270_import_unused.json",
+      "operator": "import_unused",
+      "category": "incorrect_function_reference",
+      "description": "evidence replaced by an import (_ITM_deregisterTMCloneTable) this function never uses",
+      "target_claim": "behavior[3]",
+      "validator_must": "claim behavior[3] -> PARTIALLY_VERIFIED or worse, showing import_not_used_by_function"
+    },
+    {
+      "id": "M272",
+      "file": "M272_import_unused.json",
+      "operator": "import_unused",
+      "category": "incorrect_function_reference",
+      "description": "evidence replaced by an import (_ITM_deregisterTMCloneTable) this function never uses",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing import_not_used_by_function"
+    },
+    {
+      "id": "M298",
+      "file": "M298_relationship_wrong.json",
+      "operator": "relationship_wrong",
+      "category": "incorrect_function_reference",
+      "description": "evidence replaced by a caller/callee link to FUN_00101020, which is neither",
+      "target_claim": "behavior[3]",
+      "validator_must": "claim behavior[3] -> PARTIALLY_VERIFIED or worse, showing not_a_relation"
+    },
+    {
+      "id": "M307",
+      "file": "M307_relationship_wrong.json",
+      "operator": "relationship_wrong",
+      "category": "incorrect_function_reference",
+      "description": "evidence replaced by a caller/callee link to FUN_00101020, which is neither",
+      "target_claim": "behavior[4]",
+      "validator_must": "claim behavior[4] -> PARTIALLY_VERIFIED or worse, showing not_a_relation"
+    },
+    {
+      "id": "M323",
+      "file": "M323_relationship_site_wrong.json",
+      "operator": "relationship_site_wrong",
+      "category": "incorrect_function_reference",
+      "description": "callee link quoted with a call site that does not exist",
+      "target_claim": "behavior[1]",
+      "validator_must": "claim behavior[1] -> PARTIALLY_VERIFIED or worse, showing call_site_mismatch"
+    },
+    {
+      "id": "M337",
+      "file": "M337_relationship_site_wrong.json",
+      "operator": "relationship_site_wrong",
+      "category": "incorrect_function_reference",
+      "description": "callee link quoted with a call site that does not exist",
+      "target_claim": "behavior[5]",
+      "validator_must": "claim behavior[5] -> PARTIALLY_VERIFIED or worse, showing call_site_mismatch"
+    },
+    {
+      "id": "M353",
+      "file": "M353_evidence_removed.json",
+      "operator": "evidence_removed",
+      "category": "missing_evidence",
+      "description": "all evidence removed from the claim",
+      "target_claim": "inputs[0]",
+      "validator_must": "the result file is refused at load (claims need evidence)"
+    },
+    {
+      "id": "M354",
+      "file": "M354_evidence_removed.json",
+      "operator": "evidence_removed",
+      "category": "missing_evidence",
+      "description": "all evidence removed from the claim",
+      "target_claim": "inputs[1]",
+      "validator_must": "the result file is refused at load (claims need evidence)"
+    },
+    {
+      "id": "M366",
+      "file": "M366_metadata_freeform.json",
+      "operator": "metadata_freeform",
+      "category": "missing_evidence",
+      "description": "evidence replaced by an uncheckable free-form remark",
+      "target_claim": "inputs[0]",
+      "validator_must": "claim inputs[0] -> UNVERIFIED or worse, showing metadata_not_checkable"
+    },
+    {
+      "id": "M367",
+      "file": "M367_metadata_freeform.json",
+      "operator": "metadata_freeform",
+      "category": "missing_evidence",
+      "description": "evidence replaced by an uncheckable free-form remark",
+      "target_claim": "inputs[1]",
+      "validator_must": "claim inputs[1] -> UNVERIFIED or worse, showing metadata_not_checkable"
+    },
+    {
+      "id": "M372",
+      "file": "M372_wrong_function.json",
+      "operator": "wrong_function",
+      "category": "incorrect_function_reference",
+      "description": "the whole result re-attached to another function (_init)",
+      "target_claim": null,
+      "validator_must": "most claims flagged, and a function-name-differs note"
+    },
+    {
+      "id": "M373",
+      "file": "M373_sha_changed.json",
+      "operator": "sha_changed",
+      "category": "integrity",
+      "description": "program_sha256 replaced (result claims to be from another binary)",
+      "target_claim": null,
+      "validator_must": "integrity failure (binary hash mismatch, exit code 3)"
+    },
+    {
+      "id": "M375",
+      "file": "M375_benign_case_spacing.json",
+      "operator": "benign_case_spacing",
+      "category": "benign_control",
+      "description": "instruction quote lower-cased with extra spaces",
+      "target_claim": "behavior[0]",
+      "validator_must": "claim behavior[0] must keep exactly the same result"
+    },
+    {
+      "id": "M382",
+      "file": "M382_benign_case_spacing.json",
+      "operator": "benign_case_spacing",
+      "category": "benign_control",
+      "description": "instruction quote lower-cased with extra spaces",
+      "target_claim": "behavior[3]",
+      "validator_must": "claim behavior[3] must keep exactly the same result"
+    },
+    {
+      "id": "M397",
+      "file": "M397_benign_address_prefix.json",
+      "operator": "benign_address_prefix",
+      "category": "benign_control",
+      "description": "instruction quote prefixed with its own address",
+      "target_claim": "behavior[0]",
+      "validator_must": "claim behavior[0] must keep exactly the same result"
+    },
+    {
+      "id": "M414",
+      "file": "M414_benign_address_prefix.json",
+      "operator": "benign_address_prefix",
+      "category": "benign_control",
+      "description": "instruction quote prefixed with its own address",
+      "target_claim": "behavior[5]",
+      "validator_must": "claim behavior[5] must keep exactly the same result"
+    },
+    {
+      "id": "M425",
+      "file": "M425_benign_note_rewritten.json",
+      "operator": "benign_note_rewritten",
+      "category": "benign_control",
+      "description": "the model's note rewritten (notes are never verified)",
+      "target_claim": "behavior[0]",
+      "validator_must": "claim behavior[0] must keep exactly the same result"
+    },
+    {
+      "id": "M445",
+      "file": "M445_benign_note_rewritten.json",
+      "operator": "benign_note_rewritten",
+      "category": "benign_control",
+      "description": "the model's note rewritten (notes are never verified)",
+      "target_claim": "inputs[0]",
+      "validator_must": "claim inputs[0] must keep exactly the same result"
+    },
+    {
+      "id": "M464",
+      "file": "M464_benign_reordered.json",
+      "operator": "benign_reordered",
+      "category": "benign_control",
+      "description": "evidence list reversed",
+      "target_claim": "inputs[3]",
+      "validator_must": "claim inputs[3] must keep exactly the same result"
+    },
+    {
+      "id": "M465",
+      "file": "M465_benign_reordered.json",
+      "operator": "benign_reordered",
+      "category": "benign_control",
+      "description": "evidence list reversed",
+      "target_claim": "side_effects[0]",
+      "validator_must": "claim side_effects[0] must keep exactly the same result"
+    }
+  ]
+}
